@@ -1,6 +1,6 @@
 # QEMU for Virtual Nest
 
-This is QEMU 11.1.4 with three changes, as Virtual Nest (`com.vozeru.vnest`,
+This is QEMU 11.1.4 with four changes, as Virtual Nest (`com.vozeru.vnest`,
 by Vozeru) ships it. Virtual Nest runs Android 10 inside an Android app, and
 runs that guest's 32-bit ARM programs with this `qemu-arm`, behind a seccomp
 shim, on 64-bit phones.
@@ -15,6 +15,8 @@ The changes, one commit each on the `vnest` branch:
 - `linux-user/syscall.c`: with a guest base of 0, binder and ion ioctls pass
   through unchanged (a 32-bit process on an arm64 kernel speaks binder's 64-bit
   ABI), and ashmem's `size_t` ioctls take their 64-bit numbers.
+- `linux-user/syscall.c`: ion's allocation and custom ioctls from before
+  Linux 4.12, which hold a `size_t` or a `long`, are converted.
 
 ## Building
 

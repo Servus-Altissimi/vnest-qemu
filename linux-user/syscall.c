@@ -5693,6 +5693,55 @@ IOCTLEntry ioctl_entries[] = {
     { 0, 0, },
 };
 
+/* ion before Linux 4.12, whose allocation and custom ioctls hold a size_t or a long. */
+struct ion_allocation_legacy {
+    uint64_t len;
+    uint64_t align;
+    uint32_t heap_id_mask;
+    uint32_t flags;
+    int32_t handle;
+};
+
+struct ion_custom_legacy {
+    uint32_t cmd;
+    uint64_t arg;
+};
+
+static abi_long ion_legacy(int fd, int nr, abi_ulong arg)
+{
+    abi_long ret;
+    uint32_t *words;
+
+    if (nr == 0) {
+        struct ion_allocation_legacy host;
+
+        words = lock_user(VERIFY_WRITE, arg, 5 * 4, 1);
+        if (!words) {
+            return -TARGET_EFAULT;
+        }
+        host.len = tswap32(words[0]);
+        host.align = tswap32(words[1]);
+        host.heap_id_mask = tswap32(words[2]);
+        host.flags = tswap32(words[3]);
+        host.handle = tswap32(words[4]);
+        ret = get_errno(safe_ioctl(fd, _IOWR('I', 0, struct ion_allocation_legacy), &host));
+        words[4] = tswap32(host.handle);
+        unlock_user(words, arg, 5 * 4);
+    } else {
+        struct ion_custom_legacy host;
+
+        words = lock_user(VERIFY_READ, arg, 2 * 4, 1);
+        if (!words) {
+            return -TARGET_EFAULT;
+        }
+        host.cmd = tswap32(words[0]);
+        host.arg = tswap32(words[1]);
+        unlock_user(words, arg, 0);
+        ret = get_errno(safe_ioctl(fd, _IOWR('I', 6, struct ion_custom_legacy), &host));
+    }
+    return ret;
+}
+
 /*
  * Android's drivers, for ioctls the table does not know. On an arm64 kernel a
  * 32-bit process speaks binder's 64-bit ABI, so binder and ion pass unchanged
@@ -5702,16 +5751,23 @@ IOCTLEntry ioctl_entries[] = {
 static bool android_ioctl(int fd, int cmd, abi_long arg, abi_long *ret)
 {
     int nr = cmd & 0xff;
+    int size = (cmd >> 16) & 0x3fff;
 
     if (guest_base != 0) {
         return false;
     }
     switch ((cmd >> 8) & 0xff) {
     case 'b':
+        break;
     case 'I':
+        /* The current ABI's allocation is 24 bytes on both sides, and it has no custom ioctl. */
+        if ((nr == 0 && size == 20) || (nr == 6 && size == 8)) {
+            *ret = ion_legacy(fd, nr, arg);
+            return true;
+        }
         break;
     case 0x77:
-        if ((nr == 3 || nr == 5) && ((cmd >> 16) & 0x3fff) == 4) {
+        if ((nr == 3 || nr == 5) && size == 4) {
             cmd = (cmd & ~(0x3fff << 16)) | (8 << 16);
         }
         break;

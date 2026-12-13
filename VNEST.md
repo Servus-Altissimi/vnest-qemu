@@ -3,7 +3,7 @@
 This is QEMU 11.1.4 with four changes, as Virtual Nest (`com.vozeru.vnest`,
 by Vozeru) ships it. Virtual Nest runs Android 10 inside an Android app, and
 runs that guest's 32-bit ARM programs with this `qemu-arm`, behind a seccomp
-shim, on 64-bit phones.
+shim, on 64-bit phones that cannot run them themselves.
 
 The changes, one commit each on the `vnest` branch:
 

@@ -5693,6 +5693,36 @@ IOCTLEntry ioctl_entries[] = {
     { 0, 0, },
 };
 
+/*
+ * Android's drivers, for ioctls the table does not know. On an arm64 kernel a
+ * 32-bit process speaks binder's 64-bit ABI, so binder and ion pass unchanged
+ * as long as guest and host addresses are the same. ashmem's size_t ioctls
+ * take their 64-bit numbers.
+ */
+static bool android_ioctl(int fd, int cmd, abi_long arg, abi_long *ret)
+{
+    int nr = cmd & 0xff;
+
+    if (guest_base != 0) {
+        return false;
+    }
+    switch ((cmd >> 8) & 0xff) {
+    case 'b':
+    case 'I':
+        break;
+    case 0x77:
+        if ((nr == 3 || nr == 5) && ((cmd >> 16) & 0x3fff) == 4) {
+            cmd = (cmd & ~(0x3fff << 16)) | (8 << 16);
+        }
+        break;
+    default:
+        return false;
+    }
+    /* Zero-extended: a stack address would otherwise come out negative. */
+    *ret = get_errno(safe_ioctl(fd, cmd, (uintptr_t)(abi_ulong)arg));
+    return true;
+}
+
 /* ??? Implement proper locking for ioctls.  */
 /* do_ioctl() Must return target values and target errnos. */
 static abi_long do_ioctl(int fd, int cmd, abi_long arg)
@@ -5707,6 +5737,9 @@ static abi_long do_ioctl(int fd, int cmd, abi_long arg)
     ie = ioctl_entries;
     for(;;) {
         if (ie->target_cmd == 0) {
+            if (android_ioctl(fd, cmd, arg, &ret)) {
+                return ret;
+            }
             qemu_log_mask(
                 LOG_UNIMP, "Unsupported ioctl: cmd=0x%04lx\n", (long)cmd);
             return -TARGET_ENOTTY;

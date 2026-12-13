@@ -20,6 +20,8 @@ static void __attribute__((constructor)) init(void)
      * If something goes wrong below, fall back to 1 page.
      */
     size_t min_addr = qemu_real_host_page_size();
+    /* Android keeps the file from apps; its init sets 32 KiB. */
+    size_t unknown = 32 * 1024;
     /*
      * Read in mmap_min_addr kernel parameter.  This value is used
      * When loading the ELF image to determine whether guest_base
@@ -33,6 +35,8 @@ static void __attribute__((constructor)) init(void)
             min_addr = MAX(min_addr, tmp);
         }
         fclose(fp);
+    } else {
+        min_addr = MAX(min_addr, unknown);
     }
     mmap_min_addr = min_addr;
 #elif defined(__FreeBSD__)

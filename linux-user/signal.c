@@ -1117,6 +1117,8 @@ static void host_signal_handler(int host_sig, siginfo_t *info, void *puc)
     memset(sigmask, 0xff, SIGSET_T_SIZE);
     sigdelset(sigmask, SIGSEGV);
     sigdelset(sigmask, SIGBUS);
+    /* Under Virtual Nest's shim every trapped call is a SIGSYS; blocked, it kills. */
+    sigdelset(sigmask, SIGSYS);
 
     /* interrupt the virtual CPU as soon as possible */
     cpu_exit(thread_cpu);
